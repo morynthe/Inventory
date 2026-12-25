@@ -51,6 +51,16 @@ def test_add_item_update_same_price(stocked_inv):
     assert len(stocked_inv) == 3
 
 
+def test_add_item_update_without_duplicate(inventory):
+    """Позитив: повторное добавление товаров с разным регистром обновляет существующую запись и не создаёт дубликат."""
+    inventory.add_item("яблоко", 10, 50)
+    message = inventory.add_item("ЯБЛОКО", 5, 50)
+    assert message == "Товар 'Яблоко' обновлён."
+    assert inventory.items["Яблоко"] == {"qty": 15, "price": 50}
+    assert len(inventory) == 1
+    assert inventory.names() == ["Яблоко"]
+
+
 def test_change_qty_positive(stocked_inv):
     """Позитив: изменение количества существующего товара; входное имя нормализуется в 'Молоко', новое значение записывается в инвентарь."""
     message = stocked_inv.change_qty("  молоко ", 7)
@@ -69,22 +79,16 @@ def test_remove_item_positive(stocked_inv):
 def test_show_inventory_and_total(stocked_inv):
     """Позитив: отображение списка и подсчёт общей стоимости; проверяется формат строки для каждой позиции (кол-во х цена = стоимость)."""
     text = stocked_inv.show_inventory()
-    # 10×50 = 500, 2×69.5 = 139.0, 1×120.0 = 120.0
-    assert "Яблоко: 10 шт. × 50 = 500" in text
-    assert "Молоко: 2 шт. × 69.5 = 139.0" in text
-    assert "Печенье: 1 шт. × 120.0 = 120.0" in text
-    assert "Общая стоимость: 759.0" in text
-    # 500 + 139.0 + 120.0 = 759.0
+    assert text.splitlines() == [
+        "",
+        "--- Список товаров ---",
+        "Яблоко: 10 шт. × 50 = 500",
+        "Молоко: 2 шт. × 69.5 = 139.0",
+        "Печенье: 1 шт. × 120.0 = 120.0",
+        "",
+        "Общая стоимость: 759.0",
+    ]
     assert stocked_inv.total_value() == 759.0
-
-
-def test_add_item_negative_values(inventory):
-    """Негатив: при отрицательных значениях количества и цены товар не добавляется в инвентарь."""
-    message = inventory.add_item("Сахар", -1, 10)
-    assert message == "Ошибка: количество не может быть отрицательным."
-    message = inventory.add_item("Сахар", 1, -0.5)
-    assert message == "Ошибка: цена не может быть отрицательной."
-    assert inventory.is_empty() is True
 
 
 def test_with_empty_inventory(inventory):
@@ -140,6 +144,7 @@ def test_name_normalization(inventory, name, expected):
 def test_total_value_parametrized(inventory, qty, price, expected_cost):
     """Позитив: проверка подсчёта стоимости для разных комбинаций количества и цены."""
     inventory.add_item("Товар", qty, price)
+    assert inventory.items["Товар"] == {"qty": qty, "price": price}
     assert inventory.total_value() == pytest.approx(expected_cost)
 
 
@@ -156,3 +161,25 @@ def test_add_item_blank_name_parametrized(inventory, bad_name):
     """Негатив: пустые и пробельные названия не создают товар в инвентаре."""
     assert inventory.add_item(bad_name, 1, 10.0) == "Ошибка: товар не указан."
     assert inventory.is_empty() is True
+
+
+@pytest.mark.parametrize(
+    "qty, price, expected_message",
+    [
+        (-1, 10, "Ошибка: количество не может быть отрицательным."),
+        (1, -0.5, "Ошибка: цена не может быть отрицательной."),
+    ],
+)
+def test_add_item_negative_values_parametrized(inventory, qty, price, expected_message):
+    """Негатив: при отрицательных значениях количества и цены товар не добавляется в инвентарь."""
+    message = inventory.add_item("Сахар", qty, price)
+    assert message == expected_message
+    assert inventory.is_empty() is True
+
+
+@pytest.mark.parametrize("bad_name", ["", "   ", "\t"])
+def test_remove_item_blank_name_parametrized(stocked_inv, bad_name):
+    """Негатив: удаление с пустым или пробелом в названии возвращает ошибку, инвентарь не меняется."""
+    message = stocked_inv.remove_item(bad_name)
+    assert message == "Ошибка: товара '' нет на складе."
+    assert len(stocked_inv) == 3
